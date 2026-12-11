@@ -1,0 +1,31 @@
+config:
+  default_pause: 0.6
+
+steps:
+  - type: text
+    content: "Simplifique a fração:"
+    color: "#FFFFFF"
+    duration: 1.4
+
+  - type: math
+    content: "\\frac{4x + 8}{4}"
+    color: "#60A5FA"
+    duration: 1.8
+
+  - type: math
+    content: "= \\frac{4(x + 2)}{4}"
+    color: "#FFFFFF"
+    duration: 2.0
+
+  - type: cancel
+    target_step: 2
+    tex: "4"
+    color: "#F97316"
+    duration: 0.8
+
+  - type: math
+    content: "= x + 2"
+    color: "#4ADE80"
+    highlight: box
+    duration: 1.5
+    pause_after: 1.5
