@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.jpg" alt="ConstruMath" width="320" />
+  <img src="assets/logo.png" alt="ConstruMath" width="320" />
 </p>
 
 <h1 align="center">ConstruMath</h1>
