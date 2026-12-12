@@ -3,30 +3,22 @@ from manim import *
 
 
 def create_dark_grid_background(width=10, height=40, step=0.45):
-    """Cria um grid escuro infinito no eixo vertical para o auto-scroll."""
+    line_style = {
+        "stroke_color": "#1E293B",
+        "stroke_width": 1.1,
+        "stroke_opacity": 0.65,
+    }
     return NumberPlane(
         x_range=[-width / 2, width / 2, step],
         y_range=[-height, height / 2, step],
-        background_line_style={
-            "stroke_color": "#1E293B",
-            "stroke_width": 1.1,
-            "stroke_opacity": 0.65,
-        },
-        axis_config={
-            "stroke_color": "#1E293B",
-            "stroke_width": 1.1,
-            "stroke_opacity": 0.65,
-            "include_ticks": False,
-        },
+        background_line_style=line_style,
+        axis_config={**line_style, "include_ticks": False},
     )
 
 
 def create_pencil(color="#FFFFFF", scale=0.72):
-    """Lápis vetorial refinado com corpo em 2 tons, virola metálica e âncora exata na ponta."""
-    # Âncora invisível exatamente em ORIGIN (ponta do grafite)
     tip_anchor = Dot(ORIGIN, radius=0.001, fill_opacity=0, stroke_opacity=0)
 
-    # Cone de madeira apontada
     wood = Polygon(
         ORIGIN,
         [-0.08, 0.24, 0],
@@ -36,8 +28,6 @@ def create_pencil(color="#FFFFFF", scale=0.72):
         stroke_color="#D97706",
         stroke_width=0.8,
     )
-
-    # Ponta de grafite colorida
     lead = Polygon(
         ORIGIN,
         [-0.032, 0.095, 0],
@@ -46,8 +36,6 @@ def create_pencil(color="#FFFFFF", scale=0.72):
         fill_opacity=1,
         stroke_width=0,
     )
-
-    # Corpo em duas facetas (clara + escura) para dar volume
     body_left = Polygon(
         [-0.08, 0.24, 0],
         [0.0, 0.24, 0],
@@ -75,8 +63,6 @@ def create_pencil(color="#FFFFFF", scale=0.72):
         stroke_color="#0F172A",
         stroke_width=1.2,
     )
-
-    # Virola metálica prateada
     ferrule = Rectangle(
         width=0.16,
         height=0.14,
@@ -86,7 +72,6 @@ def create_pencil(color="#FFFFFF", scale=0.72):
         stroke_width=1.0,
     ).move_to([0, 1.42, 0])
 
-    # Borracha arredondada
     eraser = RoundedRectangle(
         width=0.155,
         height=0.16,
@@ -97,35 +82,27 @@ def create_pencil(color="#FFFFFF", scale=0.72):
         stroke_width=0.9,
     ).move_to([0, 1.56, 0])
 
+    # Índices usados por set_pencil_color / move_pencil_tip_to para compatibilidade com MoveToTarget
     pencil = VGroup(
         body_left, body_right, body_outline, wood, lead, ferrule, eraser, tip_anchor
     )
-    # Inclinação natural de escrita (~42 graus para a direita) girando em torno da ponta
     pencil.rotate(-42 * DEGREES, about_point=ORIGIN)
     pencil.scale(scale, about_point=ORIGIN)
     pencil.set_z_index(100)
-
-    # Referências diretas para facilitar atualização de cor e posição
-    pencil.body_left = body_left
-    pencil.body_right = body_right
-    pencil.lead = lead
-    pencil.tip_anchor = tip_anchor
     return pencil
 
 
 def set_pencil_color(pencil: VGroup, color: str):
-    pencil[0].set_fill(color, opacity=1.0)   # body_left
-    pencil[1].set_fill(color, opacity=0.75)  # body_right
-    pencil[4].set_fill(color, opacity=1.0)   # lead
+    pencil[0].set_fill(color, opacity=1.0)
+    pencil[1].set_fill(color, opacity=0.75)
+    pencil[4].set_fill(color, opacity=1.0)
 
 
 def move_pencil_tip_to(pencil: VGroup, point):
-    pencil.shift(point - pencil[7].get_center())  # tip_anchor
+    pencil.shift(point - pencil[7].get_center())
 
 
 class PencilWrite(Animation):
-    """Desenha um VMobject traço a traço com a ponta do lápis travada na curva ativa."""
-
     def __init__(self, mobject: VMobject, pencil: VGroup, **kwargs):
         self.pencil = pencil
         super().__init__(mobject, **kwargs)
@@ -136,7 +113,6 @@ class PencilWrite(Animation):
         ]
         self.originals = [m.copy() for m in self.submobs]
 
-        # Distribui o tempo proporcionalmente ao comprimento de cada glifo/traço
         lengths = [max(orig.get_arc_length(), 0.25) for orig in self.originals]
         total = sum(lengths) or 1.0
 
@@ -145,8 +121,7 @@ class PencilWrite(Animation):
         for length in lengths:
             start = acc / total
             acc += length
-            end = acc / total
-            self.intervals.append((start, end))
+            self.intervals.append((start, acc / total))
 
         for m in self.submobs:
             m.set_opacity(0)
@@ -165,14 +140,9 @@ class PencilWrite(Animation):
             elif alpha >= end:
                 sub.become(orig)
             else:
-                local_t = (alpha - start) / max(end - start, 1e-6)
-                local_t = float(np.clip(local_t, 0.0, 1.0))
+                local_t = float(np.clip((alpha - start) / max(end - start, 1e-6), 0.0, 1.0))
 
-                has_fill = orig.get_fill_opacity() > 0.05
-
-                if has_fill:
-                    # 0.0 -> 0.80: traça o contorno com o lápis
-                    # 0.80 -> 1.00: preenche o caractere suavemente
+                if orig.get_fill_opacity() > 0.05:
                     if local_t <= 0.80:
                         draw_t = local_t / 0.80
                         sub.pointwise_become_partial(orig, 0.0, draw_t)
@@ -190,7 +160,6 @@ class PencilWrite(Animation):
                         )
                         tip_target = orig.get_end()
                 else:
-                    # Linhas, caixas e riscos (sem preenchimento)
                     sub.pointwise_become_partial(orig, 0.0, local_t)
                     sub.set_stroke(
                         orig.get_stroke_color(),
@@ -217,7 +186,6 @@ def write_with_pencil(
     color: str,
     run_time: float,
 ):
-    """Move o lápis suavemente até o início do bloco, muda a cor e escreve traço a traço."""
     subpaths = [m for m in mobject.family_members_with_points() if m.has_points()]
     if not subpaths:
         scene.play(Write(mobject), run_time=run_time)

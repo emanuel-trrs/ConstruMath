@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 media/
 .DS_Store
+.render_tmp/

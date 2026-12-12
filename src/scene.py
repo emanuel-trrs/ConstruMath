@@ -1,29 +1,37 @@
+import os
 import re
+from pathlib import Path
+
 import numpy as np
 import yaml
-from pathlib import Path
 from manim import *
+
 from components import create_dark_grid_background, create_pencil, write_with_pencil
 
-# Configuração global para formato vertical 9:16 (Reels / Shorts / TikTok)
-config.pixel_width = 1080
-config.pixel_height = 1920
+QUALITY_PRESETS = {
+    "low": (540, 960, 30),
+    "medium": (720, 1280, 30),
+    "high": (1080, 1920, 60),
+}
+
+preset = QUALITY_PRESETS.get(os.environ.get("MATH_QUALITY", "high"), (1080, 1920, 60))
+config.pixel_width, config.pixel_height, config.frame_rate = preset
 config.frame_width = 9.0
 config.frame_height = 16.0
-config.background_color = "#0B0F19"
+config.background_color = "#111111"
 config.disable_caching = True
 
 
 def find_tex_parts(mob: VMobject, latex_content: str, term: str, font_size: int = 56):
-    """Localiza os glifos exatos de cada ocorrência de `term` dentro de `mob` usando \\phantom."""
+    # Usa \phantom para isolar ocorrências mesmo dentro de \frac, raízes e expoentes
     mob_glyphs = [m for m in mob.family_members_with_points() if m.has_points()]
     if not mob_glyphs or not term:
         return []
 
     mob_centers = [g.get_center() for g in mob_glyphs]
     mob_sizes = [(g.width, g.height) for g in mob_glyphs]
-
     found_groups = []
+
     for match in re.finditer(re.escape(term), latex_content):
         masked = (
             latex_content[: match.start()]
@@ -88,8 +96,9 @@ def find_tex_parts(mob: VMobject, latex_content: str, term: str, font_size: int 
 
 
 class MathVideoScene(MovingCameraScene):
-    def __init__(self, script_path="examples/demo_equacao.yaml", **kwargs):
-        self.script_path = Path(script_path)
+    def __init__(self, script_path=None, **kwargs):
+        default_path = os.environ.get("MATH_SCRIPT_PATH", "examples/demo_equacao.yaml")
+        self.script_path = Path(script_path or default_path)
         super().__init__(**kwargs)
 
     def construct(self):
@@ -100,14 +109,9 @@ class MathVideoScene(MovingCameraScene):
         default_pause = cfg.get("default_pause", 0.5)
         steps = data.get("steps", [])
 
-        # 1. Fundo quadriculado
-        grid = create_dark_grid_background()
-        self.add(grid)
-
-        # 2. Lápis
+        self.add(create_dark_grid_background())
         pencil = create_pencil()
 
-        # Controle de layout vertical
         left_margin = -3.7
         cursor_y = 6.2
         line_spacing = 1.15
@@ -131,7 +135,7 @@ class MathVideoScene(MovingCameraScene):
                     indices = step.get("indices")
                     if indices is not None:
                         parts = [parts[i] for i in indices if i < len(parts)]
-                    if not parts:
+                    elif not parts:
                         parts = [target]
                 else:
                     parts = [target]
@@ -160,10 +164,8 @@ class MathVideoScene(MovingCameraScene):
             else:
                 mob = Text(content, color=color, font_size=38, weight=MEDIUM)
 
-            # Posiciona o bloco alinhado à margem esquerda
             mob.move_to([left_margin + mob.width / 2, cursor_y - mob.height / 2, 0])
 
-            # Auto-scroll suave caso o novo item passe da metade inferior da tela
             cam_bottom = self.camera.frame.get_bottom()[1]
             if mob.get_bottom()[1] < cam_bottom + 3.2:
                 shift_down = (cam_bottom + 4.5) - mob.get_bottom()[1]
@@ -174,7 +176,6 @@ class MathVideoScene(MovingCameraScene):
 
             write_with_pencil(self, mob, pencil, color, duration)
 
-            # Destaque opcional (ex: caixa ao redor da resposta final)
             if step.get("highlight") == "box":
                 box = SurroundingRectangle(
                     mob, color=color, buff=0.18, corner_radius=0.12, stroke_width=3
