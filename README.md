@@ -20,6 +20,10 @@
 
 O **ConstruMath** automatiza a criação de vídeos curtos de matemática no formato vertical (Reels, Shorts e TikTok). Em vez de animar manualmente cada linha em editores de vídeo, você descreve o passo a passo da resolução pela interface web (ou em um arquivo YAML) e a engine renderiza a animação completa em `.mp4`.
 
+## Demonstração
+
+https://github.com/user-attachments/assets/b794de28-9bae-4381-a04f-ad076d17880f
+
 ### Recursos principais
 
 - **Escrita à mão com rastreamento de lápis:** animação customizada (`PencilWrite`) que percorre o contorno vetorial de cada glifo SVG/LaTeX em tempo real e adapta a cor do lápis a cada etapa.
