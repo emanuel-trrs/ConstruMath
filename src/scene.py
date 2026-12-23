@@ -11,6 +11,7 @@ from components import (
     create_dark_grid_background,
     create_graph_axes,
     create_pencil,
+    draw_curves_with_pencil,
     expr_to_latex,
     find_visible_x_intervals,
     parse_highlight_points,
@@ -212,7 +213,7 @@ class MathVideoScene(MovingCameraScene):
                     curves.add(seg)
 
                 if len(curves) > 0:
-                    write_with_pencil(self, curves, pencil, color, duration)
+                    draw_curves_with_pencil(self, curves, pencil, color, duration)
 
                 graph_objects = VGroup(axes, labels, curves)
 

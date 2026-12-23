@@ -457,3 +457,39 @@ def place_label_avoiding_collisions(
     label.move_to(best_pos)
     placed_boxes.append(best_box)
     return label
+
+def draw_curves_with_pencil(scene, curves, pencil, color, duration: float):
+    if len(curves) == 0:
+        return
+
+    # Mantém a mesma lógica de cor do lápis usada no seu write_with_pencil
+    if hasattr(pencil, "body"):
+        pencil.body.set_color(color)
+    else:
+        pencil[0].set_color(color)
+
+    pencil.set_z_index(10)
+
+    # Divide a duração proporcionalmente ao tamanho de cada trecho (útil para 1/x, tan(x), etc.)
+    lengths = [max(seg.get_arc_length(), 1e-3) for seg in curves]
+    total_len = sum(lengths)
+
+    for seg, seg_len in zip(curves, lengths):
+        seg_dur = max(duration * (seg_len / total_len), 0.25)
+
+        # Leva o lápis suavemente até o início do trecho
+        scene.play(
+            pencil.animate.move_to(seg.get_start(), aligned_edge=DL),
+            run_time=0.25,
+        )
+
+        def sync_pencil(mob, _alpha, target=seg):
+            if target.has_points():
+                mob.move_to(target.get_end(), aligned_edge=DL)
+
+        # Create atualiza 'seg' primeiro; sync_pencil lê seg.get_end() no mesmo frame
+        scene.play(
+            Create(seg, rate_func=smooth),
+            UpdateFromAlphaFunc(pencil, sync_pencil),
+            run_time=seg_dur,
+        )
