@@ -22,7 +22,7 @@ O **ConstruMath** automatiza a criação de vídeos curtos de matemática no for
 
 ## Demonstração
 
-https://github.com/user-attachments/assets/b794de28-9bae-4381-a04f-ad076d17880f
+https://github.com/user-attachments/assets/b00db80d-79c2-447a-af25-afa18e4a67ff
 
 ### Recursos principais
 
