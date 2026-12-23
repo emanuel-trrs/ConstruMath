@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import uuid
+import math
 from pathlib import Path
 
 import streamlit as st
@@ -22,6 +23,7 @@ def find_asset(stem: str) -> Path | None:
             return path
     return None
 
+
 def render_static_image(path: Path):
     ext = path.suffix.lstrip(".").lower()
     mime = "jpeg" if ext in ("jpg", "jpeg") else ext
@@ -30,6 +32,7 @@ def render_static_image(path: Path):
         f'<img src="data:image/{mime};base64,{b64}" style="width:100%; border-radius:6px; display:block; pointer-events:none;" />',
         unsafe_allow_html=True,
     )
+
 
 def get_bg_style() -> str:
     path = find_asset("bg_pattern")
@@ -276,6 +279,34 @@ def get_match_labels(latex_str: str, term: str) -> list[str]:
         labels.append(f"#{i + 1}: …{before}[{term}]{after}…")
     return labels
 
+def validate_graph_expr(expr: str) -> str | None:
+    if not expr or not expr.strip():
+        return "Digite uma expressão para f(x)."
+    s = expr.strip().replace("^", "**").replace(",", ".")
+    s = re.sub(r"(\d)\s*([a-zA-Z(])", r"\1*\2", s)
+    s = re.sub(r"(\))\s*([a-zA-Z\d(])", r"\1*\2", s)
+    env = {
+        "__builtins__": {},
+        "sin": math.sin,
+        "cos": math.cos,
+        "tan": math.tan,
+        "arcsin": math.asin,
+        "arccos": math.acos,
+        "arctan": math.atan,
+        "sqrt": math.sqrt,
+        "exp": math.exp,
+        "ln": math.log,
+        "log": math.log10,
+        "abs": abs,
+        "pi": math.pi,
+        "e": math.e,
+    }
+    try:
+        code = compile(s, "<check>", "eval")
+        eval(code, env, {"x": 0.5})
+        return None
+    except Exception as exc:
+        return f"Expressão inválida: {exc}"
 
 with st.sidebar:
     if LOGO_PATH:
@@ -331,7 +362,7 @@ with st.sidebar:
 st.markdown(
     """
     <div class="cm-hero">
-        <div class="cm-badge">v1.0 · Studio 9:16</div>
+        <div class="cm-badge">v1.1 · Studio 9:16</div>
         <div class="cm-title">Constru<span>Math</span></div>
         <p class="cm-subtitle">Gerador de animações matemáticas escritas à mão em formato vertical (Reels, Shorts e TikTok).</p>
     </div>
@@ -344,18 +375,18 @@ col_editor, col_preview = st.columns([1.35, 1.0], gap="large")
 with col_editor:
     st.markdown('<div class="cm-section-title">ROTEIRO E ESCRITA</div>', unsafe_allow_html=True)
 
-    b1, b2, b3 = st.columns(3)
+    b1, b2, b3, b4 = st.columns(4)
     if b1.button("+ Texto", use_container_width=True):
         st.session_state.steps.append(
             {"type": "text", "content": "Novo texto", "color": "#FFFFFF", "duration": 1.4}
         )
         st.rerun()
-    if b2.button("+ Equação (LaTeX)", use_container_width=True):
+    if b2.button("+ Equação", use_container_width=True):
         st.session_state.steps.append(
             {"type": "math", "content": "x = 2", "color": "#00A9D5", "duration": 1.6}
         )
         st.rerun()
-    if b3.button("+ Riscar Termo", use_container_width=True):
+    if b3.button("+ Riscar", use_container_width=True):
         prev_idx = max(len(st.session_state.steps) - 1, 0)
         st.session_state.steps.append(
             {
@@ -367,6 +398,25 @@ with col_editor:
             }
         )
         st.rerun()
+    if b4.button("+ Gráfico", use_container_width=True):
+        st.session_state.steps.append(
+            {
+                "type": "graph",
+                "content": "x^2 - 4",
+                "x_min": -4.0,
+                "x_max": 4.0,
+                "y_min": -5.0,
+                "y_max": 5.0,
+                "show_label": True,
+                "points": "",
+                "show_area": False,
+                "area_min": -2.0,
+                "area_max": 2.0,
+                "color": "#00A9D5",
+                "duration": 2.0,
+            }
+        )
+        st.rerun()
 
     st.markdown("<div style='height: 0.6rem'></div>", unsafe_allow_html=True)
 
@@ -374,15 +424,20 @@ with col_editor:
 
     for idx, step in enumerate(st.session_state.steps):
         stype = step.get("type", "text")
-        type_names = {"text": "TEXTO", "math": "EQUAÇÃO", "cancel": "CANCELAR"}
+        type_names = {
+            "text": "TEXTO",
+            "math": "EQUAÇÃO",
+            "cancel": "CANCELAR",
+            "graph": "GRÁFICO",
+        }
         label = f"PASSO {idx:02d}  ·  {type_names.get(stype, stype)}"
 
         with st.expander(label, expanded=True):
             top_c1, top_c2, top_c3, top_c4 = st.columns([2.2, 0.7, 0.7, 0.7])
             new_type = top_c1.selectbox(
                 "Tipo",
-                ["text", "math", "cancel"],
-                index=["text", "math", "cancel"].index(stype),
+                ["text", "math", "cancel", "graph"],
+                index=["text", "math", "cancel", "graph"].index(stype),
                 key=f"type_{idx}",
                 label_visibility="collapsed",
             )
@@ -410,6 +465,61 @@ with col_editor:
                 )
                 if new_type == "math" and step["content"].strip():
                     st.latex(step["content"])
+            elif new_type == "graph":
+                step["content"] = st.text_input(
+                    "Função f(x)  (ex: x^2 - 4, 2x + 1, sin(x))",
+                    value=step.get("content", "x^2 - 4"),
+                    key=f"content_{idx}",
+                )
+                err = validate_graph_expr(step["content"])
+                if err:
+                    st.error(err)
+
+                g1, g2, g3, g4 = st.columns(4)
+                step["x_min"] = g1.number_input(
+                    "X mín", value=float(step.get("x_min", -4.0)), step=1.0, key=f"xmin_{idx}"
+                )
+                step["x_max"] = g2.number_input(
+                    "X máx", value=float(step.get("x_max", 4.0)), step=1.0, key=f"xmax_{idx}"
+                )
+                step["y_min"] = g3.number_input(
+                    "Y mín", value=float(step.get("y_min", -5.0)), step=1.0, key=f"ymin_{idx}"
+                )
+                step["y_max"] = g4.number_input(
+                    "Y máx", value=float(step.get("y_max", 5.0)), step=1.0, key=f"ymax_{idx}"
+                )
+
+                step["points"] = st.text_input(
+                    "Pontos destacados (opcional, ex: (-2, 0), (2, 0), (0, -4))",
+                    value=str(step.get("points", "")),
+                    key=f"pts_{idx}",
+                )
+
+                a1, a2, a3, a4 = st.columns([1.2, 1.3, 0.9, 0.9])
+                step["show_label"] = a1.checkbox(
+                    "Exibir rótulo f(x)",
+                    value=bool(step.get("show_label", True)),
+                    key=f"lbl_{idx}",
+                )
+                step["show_area"] = a2.checkbox(
+                    "Sombrear área",
+                    value=bool(step.get("show_area", False)),
+                    key=f"area_{idx}",
+                )
+                if step["show_area"]:
+                    step["area_min"] = a3.number_input(
+                        "De (a)", value=float(step.get("area_min", -2.0)), step=0.5, key=f"amin_{idx}"
+                    )
+                    step["area_max"] = a4.number_input(
+                        "Até (b)", value=float(step.get("area_max", 2.0)), step=0.5, key=f"amax_{idx}"
+                    )
+                if step["show_area"]:
+                    step["area_min"] = a2.number_input(
+                        "De (a)", value=float(step.get("area_min", -2.0)), step=0.5, key=f"amin_{idx}"
+                    )
+                    step["area_max"] = a3.number_input(
+                        "Até (b)", value=float(step.get("area_max", 2.0)), step=0.5, key=f"amax_{idx}"
+                    )
             else:
                 c_t1, c_t2 = st.columns(2)
                 step["target_step"] = c_t1.number_input(

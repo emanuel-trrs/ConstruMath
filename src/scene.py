@@ -6,7 +6,19 @@ import numpy as np
 import yaml
 from manim import *
 
-from components import create_dark_grid_background, create_pencil, write_with_pencil
+from components import (
+    build_math_function,
+    create_dark_grid_background,
+    create_graph_axes,
+    create_pencil,
+    expr_to_latex,
+    find_visible_x_intervals,
+    parse_highlight_points,
+    pick_axis_step,
+    place_label_avoiding_collisions,
+    sample_curve_screen_points,
+    write_with_pencil,
+)
 
 QUALITY_PRESETS = {
     "low": (540, 960, 30),
@@ -155,6 +167,125 @@ class MathVideoScene(MovingCameraScene):
 
                 rendered_objects.append(slashes)
                 step_contents.append("")
+                self.wait(pause_after)
+                continue
+
+            if stype == "graph":
+                expr = step.get("content", "x^2")
+                x_min = float(step.get("x_min", -5))
+                x_max = float(step.get("x_max", 5))
+                y_min = float(step.get("y_min", -5))
+                y_max = float(step.get("y_max", 5))
+
+                x_step = pick_axis_step(x_min, x_max)
+                y_step = pick_axis_step(y_min, y_max)
+
+                axes, labels = create_graph_axes(
+                    x_range=(x_min, x_max, x_step),
+                    y_range=(y_min, y_max, y_step),
+                )
+                graph_frame = VGroup(axes, labels)
+                graph_frame.move_to([0, cursor_y - graph_frame.height / 2, 0])
+
+                cam_bottom = self.camera.frame.get_bottom()[1]
+                if graph_frame.get_bottom()[1] < cam_bottom + 2.2:
+                    shift_down = (cam_bottom + 3.4) - graph_frame.get_bottom()[1]
+                    self.play(
+                        self.camera.frame.animate.shift(DOWN * shift_down),
+                        run_time=0.6,
+                    )
+
+                self.play(Create(axes), FadeIn(labels), run_time=0.75)
+
+                fn = build_math_function(expr)
+                intervals = find_visible_x_intervals(fn, x_min, x_max, y_min, y_max)
+
+                curves = VGroup()
+                for x0, x1 in intervals:
+                    seg = axes.plot(
+                        fn,
+                        x_range=[x0, x1],
+                        color=color,
+                        stroke_width=4.0,
+                        use_smoothing=True,
+                    )
+                    curves.add(seg)
+
+                if len(curves) > 0:
+                    write_with_pencil(self, curves, pencil, color, duration)
+
+                graph_objects = VGroup(axes, labels, curves)
+
+                if step.get("show_area") and len(curves) > 0:
+                    a = max(float(step.get("area_min", max(x_min, -2))), x_min)
+                    b = min(float(step.get("area_max", min(x_max, 2))), x_max)
+                    if b > a:
+                        clipped_curve = axes.plot(
+                            lambda x: float(np.clip(fn(x), y_min, y_max)),
+                            x_range=[a, b],
+                        )
+                        area = axes.get_area(
+                            clipped_curve,
+                            x_range=[a, b],
+                            color=step.get("area_color", "#FFCE00"),
+                            opacity=0.35,
+                        )
+                        self.play(FadeIn(area), run_time=0.55)
+                        graph_objects.add(area)
+
+                if step.get("show_label", True):
+                    try:
+                        fn_label = MathTex(
+                            f"f(x) = {expr_to_latex(expr)}",
+                            font_size=26,
+                            color=color,
+                        )
+                    except Exception:
+                        fn_label = Text(f"f(x) = {expr}", font_size=20, color=color)
+
+                    # Posiciona fora da área da curva, acima do canto superior direito dos eixos
+                    fn_label.move_to(
+                        [
+                            axes.get_right()[0] - fn_label.width / 2,
+                            axes.get_top()[1] + fn_label.height / 2 + 0.18,
+                            0,
+                        ]
+                    )
+                    fn_bg = BackgroundRectangle(
+                        fn_label, color="#0B0F14", fill_opacity=0.82, buff=0.06
+                    )
+                    fn_tag = VGroup(fn_bg, fn_label)
+                    self.play(FadeIn(fn_tag), run_time=0.4)
+                    graph_objects.add(fn_tag)
+
+                points = parse_highlight_points(str(step.get("points", "")))
+                if points:
+                    curve_pts = sample_curve_screen_points(axes, fn, intervals)
+                    placed_boxes = []
+                    pts_group = VGroup()
+                    for px, py in points:
+                        if x_min <= px <= x_max and y_min <= py <= y_max:
+                            dot_pos = axes.c2p(px, py)
+                            dot = Dot(dot_pos, color="#FFCE00", radius=0.075)
+                            pt_label = MathTex(
+                                f"({px:g},\\,{py:g})",
+                                font_size=20,
+                                color="#FFCE00",
+                            )
+                            place_label_avoiding_collisions(
+                                pt_label, dot_pos, curve_pts, axes, placed_boxes
+                            )
+                            pt_bg = BackgroundRectangle(
+                                pt_label, color="#0B0F14", fill_opacity=0.82, buff=0.04
+                            )
+                            pts_group.add(dot, pt_bg, pt_label)
+                    if len(pts_group) > 0:
+                        self.play(FadeIn(pts_group, scale=0.8), run_time=0.5)
+                        graph_objects.add(pts_group)
+
+                rendered_objects.append(graph_objects)
+                step_contents.append(expr)
+                cursor_y = graph_frame.get_bottom()[1] - line_spacing
                 self.wait(pause_after)
                 continue
 
